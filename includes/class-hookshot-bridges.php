@@ -71,7 +71,7 @@ class Hookshot_Bridges {
 			'description' => 'Auto-subscribe an email to a Bomb Bag list from incoming payload.',
 			'icon'        => 'fad fa-envelope',
 			'category'    => 'MA',
-			'fields'      => [ 'email', 'first_name', 'last_name', 'list_id' ],
+			'fields'      => [ 'email', 'first_name', 'last_name', 'name_field', 'consent_field', 'skip_values', 'source', 'tag_fields', 'list_id' ],
 			'handler'     => [ $this, 'bridge_bombbag' ],
 		] );
 
@@ -238,47 +238,107 @@ class Hookshot_Bridges {
 			return [ 'status' => 'skipped', 'details' => 'Bomb Bag subscribers table does not exist.' ];
 		}
 
-		$email_field = $config['email_field'] ?? 'email';
-		$email = self::extract_field( $payload, $email_field );
+		$payload  = is_array( $payload ) ? $payload : [];
+		$config   = is_array( $config ) ? $config : [];
+		$email    = Hookshot_Bombbag_Plan::normalize_email( self::extract_field( $payload, $config['email_field'] ?? 'email' ) );
+		$existing = null;
+		$on_list  = false;
 
-		$hasNoEmail = empty( $email );
-		if ( $hasNoEmail ) {
-			return [ 'status' => 'skipped', 'details' => 'No email field found in payload.' ];
+		$hasEmail = '' !== $email;
+		if ( $hasEmail ) {
+			$existing = $wpdb->get_row( $wpdb->prepare( "SELECT id, status FROM {$table} WHERE email = %s", $email ), ARRAY_A );
 		}
 
-		$first_name = self::extract_field( $payload, $config['first_name_field'] ?? 'first_name' ) ?: '';
-		$last_name = self::extract_field( $payload, $config['last_name_field'] ?? 'last_name' ) ?: '';
+		$junction_table = $wpdb->prefix . 'bomb_bag_list_subscribers';
+		$list_id        = (int) ( $config['list_id'] ?? 0 );
 
-		$alreadyExists = $wpdb->get_var( $wpdb->prepare(
-			"SELECT id FROM {$table} WHERE email = %s",
-			$email
-		) );
-
-		if ( $alreadyExists ) {
-			return [ 'status' => 'skipped', 'details' => "Email {$email} is already subscribed." ];
+		$canCheckList = $existing && $list_id;
+		if ( $canCheckList ) {
+			$on_list = (bool) $wpdb->get_var( $wpdb->prepare(
+				"SELECT 1 FROM {$junction_table} WHERE list_id = %d AND subscriber_id = %d",
+				$list_id,
+				(int) $existing['id']
+			) );
 		}
 
-		$wpdb->insert( $table, [
-			'email'      => sanitize_email( $email ),
-			'first_name' => sanitize_text_field( $first_name ),
-			'last_name'  => sanitize_text_field( $last_name ),
-			'status'     => 'active',
-			'created_at' => current_time( 'mysql' ),
-		] );
+		$plan = Hookshot_Bombbag_Plan::decide( $payload, $config, $existing, $on_list );
 
-		$subscriber_id = $wpdb->insert_id;
-		$list_id = $config['list_id'] ?? null;
-
-		$hasListTarget = ! empty( $list_id ) && $subscriber_id;
-		if ( $hasListTarget ) {
-			$junction_table = $wpdb->prefix . 'bomb_bag_list_subscribers';
-			$wpdb->insert( $junction_table, [
-				'list_id'       => (int) $list_id,
-				'subscriber_id' => $subscriber_id,
-			] );
+		$isSkip = 'skip' === $plan['action'];
+		if ( $isSkip ) {
+			$reason = 'opt_out' === $plan['reason'] ? 'Buyer opted out of marketing email.' : 'No email field found in payload.';
+			return [ 'status' => 'skipped', 'action' => 'skip', 'details' => $reason ];
 		}
 
-		return [ 'status' => 'success', 'details' => "Subscribed {$email} to Bomb Bag (Subscriber ID: {$subscriber_id})." ];
+		$isCreate = 'create' === $plan['action'];
+		if ( $isCreate ) {
+			$row = [
+				'email'      => sanitize_email( $plan['subscriber']['email'] ),
+				'first_name' => sanitize_text_field( $plan['subscriber']['first_name'] ),
+				'last_name'  => sanitize_text_field( $plan['subscriber']['last_name'] ),
+				'status'     => 'active',
+				'created_at' => current_time( 'mysql' ),
+			];
+
+			$hasSource = isset( $plan['subscriber']['source'] );
+			if ( $hasSource ) {
+				$row['source'] = sanitize_text_field( $plan['subscriber']['source'] );
+			}
+
+			$inserted = $wpdb->insert( $table, $row );
+			if ( ! $inserted ) {
+				return [ 'status' => 'error', 'action' => 'create', 'details' => 'Could not create Bomb Bag subscriber: ' . $wpdb->last_error ];
+			}
+
+			$plan['subscriber_id'] = (int) $wpdb->insert_id;
+		}
+
+		$subscriber_id = $plan['subscriber_id'];
+
+		$needsListLink = in_array( $plan['action'], [ 'create', 'add_to_list' ], true ) && ! empty( $plan['list_id'] );
+		if ( $needsListLink ) {
+			$wpdb->query( $wpdb->prepare(
+				"INSERT IGNORE INTO {$junction_table} (list_id, subscriber_id) VALUES (%d, %d)",
+				(int) $plan['list_id'],
+				$subscriber_id
+			) );
+		}
+
+		$this->attach_bombbag_tags( $subscriber_id, $plan['tags'] );
+
+		$messages = [
+			'create'          => "Subscribed {$email} to Bomb Bag (Subscriber ID: {$subscriber_id}).",
+			'add_to_list'     => "Added existing subscriber {$email} (ID: {$subscriber_id}) to list {$list_id}.",
+			'already_on_list' => "Email {$email} is already on the list.",
+		];
+
+		return [ 'status' => 'success', 'action' => $plan['action'], 'details' => $messages[ $plan['action'] ] ];
+	}
+
+	/** Creates each tag by name if missing and links it to the subscriber. */
+	private function attach_bombbag_tags( $subscriber_id, array $tag_names ) {
+		global $wpdb;
+
+		$tags_table = $wpdb->prefix . 'bomb_bag_tags';
+		$link_table = $wpdb->prefix . 'bomb_bag_subscriber_tags';
+
+		$hasTagTables = $tag_names && $wpdb->get_var( "SHOW TABLES LIKE '{$tags_table}'" ) === $tags_table;
+		if ( ! $hasTagTables ) {
+			return;
+		}
+
+		foreach ( $tag_names as $tag_name ) {
+			$name = sanitize_text_field( $tag_name );
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$tags_table} (name) VALUES (%s)", $name ) );
+			$tag_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$tags_table} WHERE name = %s", $name ) );
+
+			if ( $tag_id ) {
+				$wpdb->query( $wpdb->prepare(
+					"INSERT IGNORE INTO {$link_table} (tag_id, subscriber_id) VALUES (%d, %d)",
+					$tag_id,
+					(int) $subscriber_id
+				) );
+			}
+		}
 	}
 
 	public function bridge_xp( $payload, $webhook_id, $config ) {

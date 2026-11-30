@@ -3,6 +3,14 @@
 All notable changes to this WordPress plugin submodule will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2026-11-29]
+
+### Fixed
+- **Bomb Bag Subscribe skipped existing subscribers**: when an incoming email already existed in Bomb Bag, the bridge returned "already subscribed" and never added it to the configured list, so a planner buyer who had subscribed earlier never reached the buyers list. The bridge now adds them to the list (`INSERT IGNORE`) and never changes their status, so an unsubscribed subscriber stays unsubscribed. Emails are trimmed and lowercased before lookup.
+
+### Added
+- **Bomb Bag Subscribe options** for the planner purchase webhook: `name_field` (one full-name field split on the first space), `consent_field` + `skip_values` (a buyer whose consent value is listed, e.g. `opt_out`, is not added), `source` (written on new subscribers) and `tag_fields` (each value becomes a Bomb Bag tag `<field>:<value>`). The decision lives in `includes/class-hookshot-bombbag-plan.php` (`Hookshot_Bombbag_Plan::decide()`), with no database access. Tests: `tests/bombbag-plan.test.mjs`. Bridge results now include `action` (`create`, `add_to_list`, `already_on_list`, `skip`).
+
 ## [2026-10-27]
 
 ### Fixed

@@ -50,7 +50,7 @@ Hookshot Bridges automatically turn raw incoming webhooks into executable action
 | :--- | :--- | :--- |
 | 📦 **`github_plugin_release`** | DevOps Auto-Deployment | Auto-updates plugins on GitHub releases (`published` / `released`). Supports Git pulls and automatic backup/rollback; private repositories download with the `github_token` connector. |
 | 📇 **`questbook_contact`** | CRM Lead Capture | Auto-creates or updates contacts in Questbook CRM from payload data. |
-| ✉️ **`bombbag_subscribe`** | Marketing Automation | Subscribes incoming leads directly to Bomb Bag mailing lists. |
+| ✉️ **`bombbag_subscribe`** | Marketing Automation | Subscribes incoming leads to a Bomb Bag list. Adds existing subscribers to the list without changing their status (unsubscribed stays unsubscribed). Optional config: `name_field` (full name split on the first space), `consent_field` + `skip_values` (e.g. skip `opt_out`), `source`, `tag_fields` (adds tags like `tier:apprentice`). Decision logic: `Hookshot_Bombbag_Plan`. |
 | ⭐ **`xp_grant`** | Gamification Engine | Dynamically grants XP to users upon external triggers. |
 | ⚡ **`wp_action`** | Custom Developer Hook | Fires custom WordPress actions with payload parameters. |
 
