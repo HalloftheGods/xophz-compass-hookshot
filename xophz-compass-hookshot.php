@@ -18,7 +18,7 @@
  * Plugin Name:       Xophz Magic Hookshot
  * Plugin URI:        https://github.com/HalloftheGods/xophz-compass-hookshot
  * Description:       Incoming and outgoing webhook management for the COMPASS ecosystem. Latch onto external APIs.
- * Version:           26.11.30-392
+ * Version:           26.12.1
  * Author:            My Compass Consulting
  * Author URI:        https://mycompassconsulting.com/
  * License:           GPL-2.0+
@@ -37,7 +37,7 @@ if ( ! defined( 'WPINC' ) ) {
 /**
  * Currently plugin version.
  */
-define( 'XOPHZ_COMPASS_HOOKSHOT_VERSION', '26.11.30-392' );
+define( 'XOPHZ_COMPASS_HOOKSHOT_VERSION', '26.12.1' );
 define( 'XOPHZ_COMPASS_HOOKSHOT_DIR', plugin_dir_path( __FILE__ ) );
 
 /**
