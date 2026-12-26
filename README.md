@@ -102,6 +102,18 @@ This order keeps deploys working at every step:
 ### What an incoming sender can and cannot change
 * **IP allowlist**: a webhook's allowed IPs (IPs or CIDR ranges) are checked against `REMOTE_ADDR`. `X-Forwarded-For` is a header the sender writes, so it is read only when `REMOTE_ADDR` is a trusted proxy. Behind a load balancer or CDN, list its address in `define( 'XOPHZ_HOOKSHOT_TRUSTED_PROXIES', '10.0.0.0/8,203.0.113.5' );` (or return the list from the `xophz_hookshot_trusted_proxies` filter). The client is then the right-most forwarded address that is not itself a trusted proxy.
 * **Release behavior flags**: the GitHub Plugin Release bridge reads `allow_prereleases` and `allow_redeploy` from the webhook's stored bridge settings. A top-level `allow_prereleases`, `force` or `redeploy` field in the payload counts only when the request carried a valid signature for the webhook's signing secret. Query-string `?force`, `?redeploy` and `?allow_prereleases` are ignored.
+* **Older releases are skipped**: the GitHub Plugin Release bridge compares the release tag with the installed version and skips (`step: version_check`) a release that is identical or older. Versions are `YY.M.D` for a day's final and `YY.M.D-MINS` for a candidate:
+
+  | Release compared with the installed version | Result |
+  | :--- | :--- |
+  | Earlier day | Skipped |
+  | Later day | Installed |
+  | Same day, both candidates, lower minute | Skipped (minutes count up through the UTC day, so it is the earlier build) |
+  | Same day, both candidates, higher minute | Installed |
+  | Same day, a final over a candidate, or a candidate over a final | Installed (a final has no minute, and it can be built before or after the day's candidates) |
+  | Either version is not a dated version | Installed unless identical |
+
+  To roll back on purpose, enable `allow_redeploy` on the webhook or send a signed payload with `"force": true`. `allow_redeploy` turns this check off for every release the webhook receives, so switch it back off after the rollback.
 * **Errors**: a failing bridge or handler is logged on the server and mailed to the site admin; the sender gets a generic message, never the exception text.
 
 ---

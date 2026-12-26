@@ -3,6 +3,11 @@
 All notable changes to this WordPress plugin submodule will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2026-12-26]
+
+### Fixed
+- **An older release could replace newer live code (#8194)**: the GitHub Plugin Release bridge skipped only an identical version, so on 2026-12-26 a promoted 26.12.25 release replaced Card Vault 26.12.26-29 on the live sites. The bridge now also skips (`step: version_check`) a release from an earlier day than the installed version, and a same-day candidate with a lower minute than the installed candidate. A same-day final still installs over that day's candidate, and a candidate still installs over that day's final, because the nightly final can be built just after midnight UTC and be followed by newer candidates (26.12.26, then 26.12.26-1204). Versions that are not `YY.M.D` or `YY.M.D-MINS` behave as before. A deliberate rollback uses `allow_redeploy` or `force` in a signed payload. The ordering lives in `includes/class-hookshot-release-version.php` (`Hookshot_Release_Version::is_older()`). Tests: `tests/release-version-guard.test.mjs`.
+
 ## [2026-11-29]
 
 ### Fixed

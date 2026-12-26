@@ -7,6 +7,7 @@ import './verify-mode.test.mjs';
 import './route-params.test.mjs';
 import './install-lock.test.mjs';
 import './bombbag-plan.test.mjs';
+import './release-version-guard.test.mjs';
 
 const results = await harness.run();
 if (results.failed > 0) {

@@ -637,7 +637,7 @@ class Hookshot_Bridges {
 			$was_active = is_plugin_active( $plugin_file );
 		}
 
-		// Step 3: Version Equality Guard - prevent redundant downloads if already running target version
+		// Step 3: Version Guard - skip a release that is already installed or older than what is installed
 		$clean_old = ltrim( (string) $old_version, 'vV' );
 		$clean_tag = ltrim( (string) $release_tag, 'vV' );
 		$is_same_version = false;
@@ -654,6 +654,20 @@ class Hookshot_Bridges {
 				'status'      => 'skipped',
 				'step'        => 'version_check',
 				'details'     => "Step skipped: '{$slug}' is already running version {$old_version} (Release {$release_tag}). Enable 'allow_redeploy' on the webhook to redeploy an identical version.",
+				'slug'        => $slug,
+				'old_version' => $old_version,
+				'release_tag' => $release_tag,
+			];
+		}
+
+		// Step 3b: a promoted or redelivered older release must not replace newer live code (2026-12-26:
+		// 26.12.25 replaced Card Vault 26.12.26-29). A deliberate rollback goes through $force_redeploy.
+		$isOlderRelease = Hookshot_Release_Version::is_older( (string) $release_tag, (string) $old_version );
+		if ( $isOlderRelease && ! $force_redeploy ) {
+			return [
+				'status'      => 'skipped',
+				'step'        => 'version_check',
+				'details'     => "Step skipped: '{$slug}' release {$release_tag} is older than the installed version {$old_version}. To roll back on purpose, enable 'allow_redeploy' on the webhook or send a signed payload with 'force'.",
 				'slug'        => $slug,
 				'old_version' => $old_version,
 				'release_tag' => $release_tag,
